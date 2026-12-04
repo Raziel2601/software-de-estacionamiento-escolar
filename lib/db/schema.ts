@@ -1,4 +1,4 @@
-import { boolean, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core'
+import { boolean, integer, pgTable, primaryKey, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -46,8 +46,38 @@ export const verification = pgTable('verification', {
   updatedAt: timestamp('updatedAt').defaultNow(),
 })
 
+export const parkingCampuses = pgTable('parking_campuses', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  createdBy: text('createdBy').notNull(),
+  createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const parkingCampusMembers = pgTable('parking_campus_members', {
+  campusId: text('campusId').notNull(),
+  userId: text('userId').notNull(),
+  role: text('role', { enum: ['admin', 'staff'] }).notNull(),
+  createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.campusId, table.userId] }),
+  uniqueIndex('parking_campus_members_user_id_key').on(table.userId),
+])
+
+export const parkingCampusInvitations = pgTable('parking_campus_invitations', {
+  id: text('id').primaryKey(),
+  campusId: text('campusId').notNull(),
+  email: text('email').notNull(),
+  tokenHash: text('tokenHash').notNull().unique(),
+  createdBy: text('createdBy').notNull(),
+  expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
+  acceptedAt: timestamp('acceptedAt', { withTimezone: true }),
+  revokedAt: timestamp('revokedAt', { withTimezone: true }),
+  createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
+})
+
 export const parkingConfig = pgTable('parking_config', {
   userId: text('userId').primaryKey(),
+  campusId: text('campusId').notNull().unique(),
   carCapacity: integer('carCapacity').notNull().default(0),
   motoCapacity: integer('motoCapacity').notNull().default(0),
   updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
@@ -56,6 +86,7 @@ export const parkingConfig = pgTable('parking_config', {
 export const parkingVehicles = pgTable('parking_vehicles', {
   id: text('id').primaryKey(),
   userId: text('userId').notNull(),
+  campusId: text('campusId').notNull(),
   plate: text('plate').notNull(),
   vehicleType: text('vehicleType', { enum: ['auto', 'moto'] }).notNull(),
   enteredAt: timestamp('enteredAt', { withTimezone: true }).notNull().defaultNow(),

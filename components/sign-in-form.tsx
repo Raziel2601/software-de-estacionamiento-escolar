@@ -6,7 +6,7 @@ import { authClient } from '@/lib/auth-client'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, LockKeyhole, Mail, ParkingSquare, UserRound } from 'lucide-react'
 
-export function SignInForm() {
+export function SignInForm({ canCreateCampus, invitationRequired = false }: { canCreateCampus: boolean; invitationRequired?: boolean }) {
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>('sign-in')
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
@@ -48,7 +48,8 @@ export function SignInForm() {
           {error && <p className="form-error" role="alert">{error}</p>}
           <Button type="submit" size="lg" disabled={pending} className="auth-submit">{pending ? 'Procesando…' : mode === 'sign-in' ? 'Iniciar sesión' : 'Crear cuenta'}<ArrowRight data-icon="inline-end" /></Button>
         </form>
-        <p className="auth-switch">{mode === 'sign-in' ? '¿Primera vez aquí?' : '¿Ya tienes una cuenta?'}{' '}<button type="button" onClick={() => { setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError('') }}>{mode === 'sign-in' ? 'Crear cuenta' : 'Iniciar sesión'}</button></p>
+        {canCreateCampus && <p className="auth-switch">{mode === 'sign-in' ? '¿Primera vez aquí?' : '¿Ya tienes una cuenta?'}{' '}<button type="button" onClick={() => { setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError('') }}>{mode === 'sign-in' ? 'Crear campus' : 'Iniciar sesión'}</button></p>}
+        {invitationRequired && <p className="auth-invitation-note" role="status">Esta cuenta aún no pertenece a un campus. Solicita un enlace de invitación a la administración.</p>}
         <p className="auth-footnote">Acceso exclusivo para personal autorizado de la escuela.</p>
       </section>
       <aside className="auth-aside" aria-label="Información del sistema">

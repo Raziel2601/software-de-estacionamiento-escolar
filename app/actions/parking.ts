@@ -1,24 +1,26 @@
 'use server'
 
-import { auth } from '@/lib/auth'
+import { getCampusContext } from '@/lib/campus'
 import { db } from '@/lib/db'
 import { parkingConfig, parkingVehicles } from '@/lib/db/schema'
 import { and, count, desc, eq, isNull } from 'drizzle-orm'
-import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
-
-async function getUserId() {
-  const session = await auth.api.getSession({ headers: await headers() })
-  if (!session?.user) throw new Error('No autorizado')
-  return session.user.id
-}
 
 function normalizePlate(value: string) {
   return value.trim().toUpperCase().replace(/\s+/g, '')
 }
 
+async function ensureCampusConfig(userId: string, campusId: string) {
+  const [existing] = await db.select({ userId: parkingConfig.userId })
+    .from(parkingConfig)
+    .where(eq(parkingConfig.campusId, campusId))
+    .limit(1)
+  if (existing) return
+  await db.insert(parkingConfig).values({ userId, campusId }).onConflictDoNothing()
+}
+
 export async function registerEntry(input: { plate: string; vehicleType: 'auto' | 'moto' }) {
-  const userId = await getUserId()
+  const context = await getCampusContext()
   if (!input || typeof input.plate !== 'string' || (input.vehicleType !== 'auto' && input.vehicleType !== 'moto')) {
     return { ok: false, error: 'Completa los datos del vehículo correctamente.' }
   }
@@ -26,43 +28,33 @@ export async function registerEntry(input: { plate: string; vehicleType: 'auto' 
   if (!/^[A-Z0-9-]{5,10}$/.test(plate)) {
     return { ok: false, error: 'Escribe una placa válida (5 a 10 caracteres).' }
   }
-  if (input.vehicleType !== 'auto' && input.vehicleType !== 'moto') {
-    return { ok: false, error: 'Selecciona un tipo de vehículo válido.' }
-  }
 
   try {
     await db.transaction(async (tx) => {
-      await tx.insert(parkingConfig).values({ userId }).onConflictDoNothing()
-      const [settings] = await tx
-        .select()
-        .from(parkingConfig)
-        .where(eq(parkingConfig.userId, userId))
+      await tx.insert(parkingConfig).values({ userId: context.userId, campusId: context.campusId }).onConflictDoNothing()
+      const [settings] = await tx.select().from(parkingConfig)
+        .where(eq(parkingConfig.campusId, context.campusId))
         .for('update')
+      if (!settings) throw new Error('CONFIGURATION_MISSING')
       const capacity = input.vehicleType === 'auto' ? settings.carCapacity : settings.motoCapacity
-      const [occupied] = await tx
-        .select({ total: count() })
-        .from(parkingVehicles)
-        .where(and(
-          eq(parkingVehicles.userId, userId),
-          eq(parkingVehicles.vehicleType, input.vehicleType),
-          isNull(parkingVehicles.exitedAt),
-        ))
+      const [occupied] = await tx.select({ total: count() }).from(parkingVehicles).where(and(
+        eq(parkingVehicles.campusId, context.campusId),
+        eq(parkingVehicles.vehicleType, input.vehicleType),
+        isNull(parkingVehicles.exitedAt),
+      ))
       if (occupied.total >= capacity) throw new Error('CAPACITY_REACHED')
 
-      const [duplicate] = await tx
-        .select({ id: parkingVehicles.id })
-        .from(parkingVehicles)
-        .where(and(
-          eq(parkingVehicles.userId, userId),
-          eq(parkingVehicles.plate, plate),
-          isNull(parkingVehicles.exitedAt),
-        ))
-        .limit(1)
+      const [duplicate] = await tx.select({ id: parkingVehicles.id }).from(parkingVehicles).where(and(
+        eq(parkingVehicles.campusId, context.campusId),
+        eq(parkingVehicles.plate, plate),
+        isNull(parkingVehicles.exitedAt),
+      )).limit(1)
       if (duplicate) throw new Error('VEHICLE_ALREADY_INSIDE')
 
       await tx.insert(parkingVehicles).values({
         id: crypto.randomUUID(),
-        userId,
+        userId: context.userId,
+        campusId: context.campusId,
         plate,
         vehicleType: input.vehicleType,
       })
@@ -71,27 +63,22 @@ export async function registerEntry(input: { plate: string; vehicleType: 'auto' 
     return { ok: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : ''
-    if (message === 'CAPACITY_REACHED') {
-      return { ok: false, error: 'El cupo de este tipo de vehículo ya está completo.' }
-    }
-    if (message === 'VEHICLE_ALREADY_INSIDE') {
-      return { ok: false, error: 'Esta placa ya tiene un ingreso activo.' }
-    }
+    if (message === 'CAPACITY_REACHED') return { ok: false, error: 'El cupo de este tipo de vehículo ya está completo.' }
+    if (message === 'VEHICLE_ALREADY_INSIDE') return { ok: false, error: 'Esta placa ya tiene un ingreso activo en el campus.' }
     return { ok: false, error: 'No se pudo registrar la entrada. Inténtalo de nuevo.' }
   }
 }
 
 export async function registerExit(vehicleId: string) {
-  const userId = await getUserId()
+  const context = await getCampusContext()
   if (typeof vehicleId !== 'string' || vehicleId.length > 36) {
     return { ok: false, error: 'El vehículo indicado no es válido.' }
   }
-  const [vehicle] = await db
-    .update(parkingVehicles)
+  const [vehicle] = await db.update(parkingVehicles)
     .set({ exitedAt: new Date() })
     .where(and(
       eq(parkingVehicles.id, vehicleId),
-      eq(parkingVehicles.userId, userId),
+      eq(parkingVehicles.campusId, context.campusId),
       isNull(parkingVehicles.exitedAt),
     ))
     .returning({ id: parkingVehicles.id })
@@ -101,7 +88,7 @@ export async function registerExit(vehicleId: string) {
 }
 
 export async function updateCapacity(input: { vehicleType: 'auto' | 'moto'; capacity: number }) {
-  const userId = await getUserId()
+  const context = await getCampusContext()
   if (!input || (input.vehicleType !== 'auto' && input.vehicleType !== 'moto')) {
     return { ok: false, error: 'Selecciona un tipo de vehículo válido.' }
   }
@@ -110,50 +97,50 @@ export async function updateCapacity(input: { vehicleType: 'auto' | 'moto'; capa
   }
 
   const result = await db.transaction(async (tx) => {
-    await tx.insert(parkingConfig).values({ userId }).onConflictDoNothing()
-    await tx.select().from(parkingConfig).where(eq(parkingConfig.userId, userId)).for('update')
-    const [occupied] = await tx
-      .select({ total: count() })
-      .from(parkingVehicles)
-      .where(and(
-        eq(parkingVehicles.userId, userId),
-        eq(parkingVehicles.vehicleType, input.vehicleType),
-        isNull(parkingVehicles.exitedAt),
-      ))
+    await tx.insert(parkingConfig).values({ userId: context.userId, campusId: context.campusId }).onConflictDoNothing()
+    const [settings] = await tx.select().from(parkingConfig)
+      .where(eq(parkingConfig.campusId, context.campusId))
+      .for('update')
+    if (!settings) return { ok: false as const, error: 'No se encontró la configuración del campus.' }
+    const [occupied] = await tx.select({ total: count() }).from(parkingVehicles).where(and(
+      eq(parkingVehicles.campusId, context.campusId),
+      eq(parkingVehicles.vehicleType, input.vehicleType),
+      isNull(parkingVehicles.exitedAt),
+    ))
     if (input.capacity < occupied.total) {
-      return { ok: false, error: `Ya hay ${occupied.total} vehículos ocupando espacios.` }
+      return { ok: false as const, error: `Ya hay ${occupied.total} vehículos ocupando espacios.` }
     }
-    await tx
-      .update(parkingConfig)
+    await tx.update(parkingConfig)
       .set(input.vehicleType === 'auto'
         ? { carCapacity: input.capacity, updatedAt: new Date() }
         : { motoCapacity: input.capacity, updatedAt: new Date() })
-      .where(eq(parkingConfig.userId, userId))
+      .where(eq(parkingConfig.campusId, context.campusId))
     return { ok: true as const }
   })
   if (result.ok) revalidatePath('/')
   return result
 }
 
-export async function getParkingSnapshot(userId: string) {
-  await db.insert(parkingConfig).values({ userId }).onConflictDoNothing()
+export async function getParkingSnapshot() {
+  const context = await getCampusContext()
+  await ensureCampusConfig(context.userId, context.campusId)
   const [settingsRows, recent] = await Promise.all([
-    db.select().from(parkingConfig).where(eq(parkingConfig.userId, userId)).limit(1),
+    db.select().from(parkingConfig).where(eq(parkingConfig.campusId, context.campusId)).limit(1),
     db.select().from(parkingVehicles)
-      .where(eq(parkingVehicles.userId, userId))
+      .where(eq(parkingVehicles.campusId, context.campusId))
       .orderBy(desc(parkingVehicles.enteredAt))
-      .limit(12),
+      .limit(50),
   ])
   const settings = settingsRows[0]
   if (!settings) throw new Error('No se pudo cargar la configuración del estacionamiento.')
   const [cars, motos] = await Promise.all([
     db.select({ total: count() }).from(parkingVehicles).where(and(
-      eq(parkingVehicles.userId, userId),
+      eq(parkingVehicles.campusId, context.campusId),
       eq(parkingVehicles.vehicleType, 'auto'),
       isNull(parkingVehicles.exitedAt),
     )),
     db.select({ total: count() }).from(parkingVehicles).where(and(
-      eq(parkingVehicles.userId, userId),
+      eq(parkingVehicles.campusId, context.campusId),
       eq(parkingVehicles.vehicleType, 'moto'),
       isNull(parkingVehicles.exitedAt),
     )),

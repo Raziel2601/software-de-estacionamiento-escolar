@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { authClient } from '@/lib/auth-client'
 import { registerEntry, registerExit, updateCapacity } from '@/app/actions/parking'
+import { CampusManagement } from '@/components/campus-management'
 import { Button } from '@/components/ui/button'
 import {
   ArrowLeftRight, ArrowRight, ArrowUpRight, Bike, Check, CircleAlert, Clock3,
@@ -17,13 +18,23 @@ type Snapshot = {
   recent: { id: string; plate: string; vehicleType: string; enteredAt: string; exitedAt: string | null }[]
 }
 
-type Props = { snapshot: Snapshot; name: string; email: string }
-type Section = 'resumen' | 'movimientos' | 'ajustes'
+type Props = {
+  snapshot: Snapshot
+  name: string
+  email: string
+  campusName: string
+  role: 'admin' | 'staff'
+  campusManagement: {
+    members: { userId: string; name: string; email: string; role: string }[]
+    invitations: { id: string; email: string; expiresAt: string }[]
+  } | null
+}
+type Section = 'resumen' | 'movimientos' | 'ajustes' | 'personal'
 
 const formatTime = (date: string) => new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' }).format(new Date(date))
 const formatDate = (date: string) => new Intl.DateTimeFormat('es-MX', { day: '2-digit', month: 'short' }).format(new Date(date))
 
-export function ParkingDashboard({ snapshot, name, email }: Props) {
+export function ParkingDashboard({ snapshot, name, email, campusName, role, campusManagement }: Props) {
   const router = useRouter()
   const [section, setSection] = useState<Section>('resumen')
   const [vehicleType, setVehicleType] = useState<'auto' | 'moto'>('auto')
@@ -85,13 +96,14 @@ export function ParkingDashboard({ snapshot, name, email }: Props) {
     { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
     { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight },
     { id: 'ajustes', label: 'Configurar cupos', icon: SlidersHorizontal },
+    ...(role === 'admin' ? [{ id: 'personal' as const, label: 'Personal', icon: ShieldCheck }] : []),
   ]
 
   return (
     <div className="dashboard-shell">
       <aside className={`sidebar ${mobileMenuOpen ? 'sidebar-open' : ''}`}>
         <a className="brand" href="#inicio" aria-label="CampusPark inicio"><span className="brand-mark"><ParkingSquare /></span><span>Campus<span className="brand-light">Park</span></span></a>
-        <div className="school-label"><span className="school-indicator" />OPERACIÓN ESCOLAR</div>
+        <div className="school-label"><span className="school-indicator" /><span className="school-name">{campusName}</span></div>
         <nav className="side-nav" aria-label="Navegación principal">
           <span className="nav-caption">ESTACIONAMIENTO</span>
           {navItems.map(({ id, label, icon: Icon }) => (
@@ -113,7 +125,7 @@ export function ParkingDashboard({ snapshot, name, email }: Props) {
         </header>
         <div className="page-content">
           <div className="page-heading">
-            <div><p className="eyebrow">PANEL DE CONTROL <span>•</span> {today}</p><h1>{section === 'resumen' ? 'Estacionamiento' : section === 'movimientos' ? 'Registro de movimientos' : 'Configurar capacidad'}</h1><p className="page-subtitle">{section === 'resumen' ? 'Consulta la ocupación y administra cada acceso.' : section === 'movimientos' ? 'Entradas y salidas registradas en la jornada.' : 'Define el número de espacios disponibles por vehículo.'}</p></div>
+            <div><p className="eyebrow">PANEL DE CONTROL <span>•</span> {today}</p><h1>{section === 'resumen' ? 'Estacionamiento' : section === 'movimientos' ? 'Registro de movimientos' : section === 'ajustes' ? 'Configurar capacidad' : 'Personal del campus'}</h1><p className="page-subtitle">{section === 'resumen' ? 'Consulta la ocupación y administra cada acceso.' : section === 'movimientos' ? 'Entradas y salidas registradas en la jornada.' : section === 'ajustes' ? 'Define el número de espacios disponibles por vehículo.' : 'Administra quién puede operar el estacionamiento compartido.'}</p></div>
             <div className="heading-actions"><div className="system-chip"><ShieldCheck /><span>Acceso seguro</span></div><Button onClick={() => { setSection('resumen'); document.getElementById('entry-plate')?.focus() }} className="primary-action"><Plus data-icon="inline-start" /> Registrar entrada</Button></div>
           </div>
 
@@ -167,6 +179,7 @@ export function ParkingDashboard({ snapshot, name, email }: Props) {
 
           {section === 'movimientos' && <section className="panel full-panel"><div className="panel-header"><div><span className="section-kicker">BITÁCORA DEL ESTACIONAMIENTO</span><h2>Últimos movimientos</h2></div><span className="live-count">{snapshot.recent.length} <span>registros</span></span></div><ActivityTable vehicles={snapshot.recent} /></section>}
           {section === 'ajustes' && <CapacitySettings capacities={snapshot.capacities} occupied={snapshot.occupancy} />}
+          {section === 'personal' && role === 'admin' && campusManagement && <CampusManagement campusName={campusName} members={campusManagement.members} invitations={campusManagement.invitations} />}
 
           <footer className="page-footer"><span>CampusPark <span className="footer-dot">•</span> Control de estacionamiento</span><span>Los datos se guardan de forma segura</span></footer>
         </div>
