@@ -15,5 +15,5 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
     return <main className="invite-page"><section className="invite-card"><div className="auth-brand"><span className="brand-mark"><ParkingSquare /></span><span>Campus<span className="brand-light">Park</span></span></div><div className="invite-intro"><p className="eyebrow">INVITACIÓN NO DISPONIBLE</p><h1>Este enlace ya no está activo.</h1><p>Solicita una nueva invitación al administrador de tu campus.</p></div><a className="invite-back-link" href="/sign-in">Volver al inicio de sesión</a></section></main>
   }
 
-  return <InvitationAcceptance token={token} email={invitation.email} campusName={invitation.campusName} currentEmail={session?.user.email} />
+  return <InvitationAcceptance token={token} email={invitation.email} campusName={invitation.campusName} role={invitation.role} currentEmail={session?.user.email} />
 }

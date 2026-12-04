@@ -14,6 +14,7 @@ export default async function HomePage() {
     campus = await getCampusContext()
   } catch (error) {
     if (error instanceof Error && error.message === 'CAMPUS_MEMBERSHIP_REQUIRED') redirect('/sign-in?invite=required')
+    if (error instanceof Error && error.message === 'CAMPUS_ADMIN_BOOTSTRAP_REQUIRED') redirect('/sign-in?setup=admin')
     throw error
   }
   const [snapshot, campusManagement] = await Promise.all([

@@ -3,10 +3,11 @@ import 'server-only'
 import { auth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { parkingCampusMembers, parkingCampuses } from '@/lib/db/schema'
+import { INITIAL_ADMIN_EMAIL } from '@/lib/campus-config'
 import { count, eq, sql } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
-export type CampusRole = 'admin' | 'staff'
+export type CampusRole = 'admin' | 'staff' | 'director' | 'student'
 
 export async function getCampusContext() {
   const session = await auth.api.getSession({ headers: await headers() })
@@ -32,6 +33,7 @@ export async function getCampusContext() {
     await tx.execute(sql`select pg_advisory_xact_lock(732041528)`)
     const [existingCampus] = await tx.select({ id: parkingCampuses.id }).from(parkingCampuses).limit(1)
     if (existingCampus) throw new Error('CAMPUS_MEMBERSHIP_REQUIRED')
+    if (session.user.email.toLowerCase() !== INITIAL_ADMIN_EMAIL) throw new Error('CAMPUS_ADMIN_BOOTSTRAP_REQUIRED')
 
     const id = `campus_${crypto.randomUUID()}`
     const name = session.user.name.trim() || 'Campus escolar'

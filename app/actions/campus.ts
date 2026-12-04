@@ -21,7 +21,7 @@ export async function getCampusManagementSnapshot() {
       .innerJoin(user, eq(user.id, parkingCampusMembers.userId))
       .where(eq(parkingCampusMembers.campusId, context.campusId))
       .orderBy(asc(user.name)),
-    db.select({ id: parkingCampusInvitations.id, email: parkingCampusInvitations.email, expiresAt: parkingCampusInvitations.expiresAt })
+    db.select({ id: parkingCampusInvitations.id, email: parkingCampusInvitations.email, role: parkingCampusInvitations.role, expiresAt: parkingCampusInvitations.expiresAt })
       .from(parkingCampusInvitations)
       .where(and(
         eq(parkingCampusInvitations.campusId, context.campusId),
@@ -38,12 +38,17 @@ export async function getCampusManagementSnapshot() {
   }
 }
 
-export async function createCampusInvitation(input: { email: string }) {
-  const context = await getCampusContext()
-  if (context.role !== 'admin') return { ok: false as const, error: 'Solo administración puede invitar personal.' }
-  if (!input || typeof input.email !== 'string') return { ok: false as const, error: 'Escribe un correo válido.' }
+type CampusInviteRole = 'staff' | 'director' | 'student'
 
-  const email = input.email.trim().toLowerCase()
+function isCampusInviteRole(value: unknown): value is CampusInviteRole {
+  return value === 'staff' || value === 'director' || value === 'student'
+}
+
+async function createInvitation(context: Awaited<ReturnType<typeof getCampusContext>>, emailValue: unknown, roleValue: unknown) {
+  if (typeof emailValue !== 'string') return { ok: false as const, error: 'Escribe un correo válido.' }
+  const email = emailValue.trim().toLowerCase()
+  if (roleValue !== undefined && !isCampusInviteRole(roleValue)) return { ok: false as const, error: 'Selecciona un tipo de acceso válido.' }
+  const role = isCampusInviteRole(roleValue) ? roleValue : 'staff'
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false as const, error: 'Escribe un correo válido.' }
   }
@@ -51,10 +56,7 @@ export async function createCampusInvitation(input: { email: string }) {
   const [existingMember] = await db.select({ userId: user.id })
     .from(parkingCampusMembers)
     .innerJoin(user, eq(user.id, parkingCampusMembers.userId))
-    .where(and(
-      eq(parkingCampusMembers.campusId, context.campusId),
-      sql`lower(${user.email}) = ${email}`,
-    ))
+    .where(and(eq(parkingCampusMembers.campusId, context.campusId), sql`lower(${user.email}) = ${email}`))
     .limit(1)
   if (existingMember) return { ok: false as const, error: 'Esta persona ya pertenece al campus.' }
 
@@ -73,16 +75,46 @@ export async function createCampusInvitation(input: { email: string }) {
   const token = randomBytes(32).toString('base64url')
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
   await db.insert(parkingCampusInvitations).values({
-    id: crypto.randomUUID(),
-    campusId: context.campusId,
-    email,
-    tokenHash: hashToken(token),
-    createdBy: context.userId,
-    expiresAt,
+    id: crypto.randomUUID(), campusId: context.campusId, email, role,
+    tokenHash: hashToken(token), createdBy: context.userId, expiresAt,
   })
+  return { ok: true as const, email, role, invitePath: `/invite/${token}`, expiresAt: expiresAt.toISOString() }
+}
 
-  revalidatePath('/')
-  return { ok: true as const, invitePath: `/invite/${token}`, expiresAt: expiresAt.toISOString() }
+export async function createCampusInvitation(input: { email: string; role?: CampusInviteRole }) {
+  const context = await getCampusContext()
+  if (context.role !== 'admin') return { ok: false as const, error: 'Solo administración puede invitar personas.' }
+  const result = await createInvitation(context, input?.email, input?.role)
+  if (result.ok) revalidatePath('/')
+  return result
+}
+
+export async function createCampusInvitationsBatch(entries: { email: string; role: CampusInviteRole }[]) {
+  const context = await getCampusContext()
+  if (context.role !== 'admin') return { ok: false as const, error: 'Solo administración puede importar personas.' }
+  if (!Array.isArray(entries) || entries.length === 0 || entries.length > 100) {
+    return { ok: false as const, error: 'El archivo debe incluir entre 1 y 100 registros.' }
+  }
+
+  const seen = new Set<string>()
+  const results = []
+  for (const entry of entries) {
+    const email = typeof entry?.email === 'string' ? entry.email.trim().toLowerCase() : ''
+    const role = isCampusInviteRole(entry?.role) ? entry.role : undefined
+    if (!role) {
+      results.push({ ok: false as const, email, error: 'Selecciona un rol válido para cada invitación.' })
+      continue
+    }
+    if (seen.has(email)) {
+      results.push({ ok: false as const, email, role, error: 'El correo está duplicado en el archivo.' })
+      continue
+    }
+    seen.add(email)
+    const result = await createInvitation(context, email, role)
+    results.push(result.ok ? result : { ...result, email, role })
+  }
+  if (results.some((result) => result.ok)) revalidatePath('/')
+  return { ok: true as const, results }
 }
 
 export async function revokeCampusInvitation(invitationId: string) {
@@ -111,6 +143,7 @@ export async function getCampusInvitation(token: string) {
     campusId: parkingCampusInvitations.campusId,
     email: parkingCampusInvitations.email,
     expiresAt: parkingCampusInvitations.expiresAt,
+    role: parkingCampusInvitations.role,
     campusName: parkingCampuses.name,
   })
     .from(parkingCampusInvitations)
@@ -122,7 +155,7 @@ export async function getCampusInvitation(token: string) {
       gt(parkingCampusInvitations.expiresAt, new Date()),
     ))
     .limit(1)
-  return invitation ? { email: invitation.email, campusName: invitation.campusName, expiresAt: invitation.expiresAt.toISOString() } : null
+  return invitation ? { email: invitation.email, campusName: invitation.campusName, role: invitation.role, expiresAt: invitation.expiresAt.toISOString() } : null
 }
 
 export async function acceptCampusInvitation(token: string) {
@@ -153,7 +186,7 @@ export async function acceptCampusInvitation(token: string) {
     }
 
     if (!membership) {
-      await tx.insert(parkingCampusMembers).values({ campusId: invitation.campusId, userId: session.user.id, role: 'staff' })
+      await tx.insert(parkingCampusMembers).values({ campusId: invitation.campusId, userId: session.user.id, role: invitation.role })
     }
     await tx.update(parkingCampusInvitations)
       .set({ acceptedAt: new Date() })

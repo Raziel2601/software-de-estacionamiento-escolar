@@ -333,7 +333,30 @@ td:first-child { display: table-cell; }
 .staff-panel { min-width: 0; }
 .invite-form { display: flex; align-items: end; gap: 10px; }
 .invite-form .form-field { flex: 1; min-width: 0; margin: 0; }
-.invite-form input, .invite-link-row input { width: 100%; height: 39px; padding: 0 11px; border: 1px solid var(--border); border-radius: 7px; color: var(--foreground); background: var(--card); font-size: 12px; }
+.invite-form input, .invite-form select, .invite-link-row input { width: 100%; height: 39px; padding: 0 11px; border: 1px solid var(--border); border-radius: 7px; color: var(--foreground); background: var(--card); font-size: 12px; }
+.invite-form select { cursor: pointer; }
+.csv-panel { display: flex; flex-direction: column; gap: 11px; }
+.csv-panel .panel-header { margin-bottom: 0; }
+.csv-panel .panel-description { margin: 0; }
+.csv-panel .panel-description strong { color: var(--foreground); }
+.csv-upload { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px dashed var(--border); border-radius: 8px; color: var(--foreground); background: var(--background); font-size: 11px; font-weight: 600; }
+.csv-upload input { width: 100%; max-width: 100%; color: var(--muted-foreground); font-size: 11px; }
+.csv-upload input::file-selector-button { margin-right: 10px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); background: var(--card); font: inherit; cursor: pointer; }
+.csv-help { color: var(--muted-foreground); font-size: 10px; line-height: 1.5; }
+.batch-results { overflow: hidden; border: 1px solid var(--border); border-radius: 8px; }
+.batch-results-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 11px; }
+.batch-results-header button { min-height: 30px; padding: 0 9px; font-size: 10px; }
+.batch-results ul { max-height: 250px; overflow: auto; margin: 0; padding: 0 12px; list-style: none; }
+.batch-results li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 10px; }
+.batch-results li:last-child { border-bottom: 0; }
+.batch-results li > span:first-child { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.batch-results li strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.batch-results li small { color: var(--muted-foreground); font-size: 9px; }
+.batch-results li a { flex: 0 0 auto; color: var(--primary); font-weight: 600; text-decoration: none; }
+.batch-results li a:hover { text-decoration: underline; }
+.batch-error { max-width: 45%; color: var(--muted-foreground); text-align: right; }
+.student-access-note { display: flex; align-items: flex-start; gap: 11px; margin-top: 16px; padding: 15px 17px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted-foreground); background: var(--card); font-size: 11px; line-height: 1.6; }
+.student-access-note svg { width: 17px; height: 17px; flex: 0 0 auto; color: var(--primary); }
 .invite-form input::placeholder { color: var(--muted-foreground); }
 .invite-submit { height: 39px; flex: 0 0 auto; border-radius: 7px; font-size: 11px; }
 .invite-submit svg { width: 15px; height: 15px; }

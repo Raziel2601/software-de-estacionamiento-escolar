@@ -56,7 +56,7 @@ export const parkingCampuses = pgTable('parking_campuses', {
 export const parkingCampusMembers = pgTable('parking_campus_members', {
   campusId: text('campusId').notNull(),
   userId: text('userId').notNull(),
-  role: text('role', { enum: ['admin', 'staff'] }).notNull(),
+  role: text('role', { enum: ['admin', 'staff', 'director', 'student'] }).notNull(),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   primaryKey({ columns: [table.campusId, table.userId] }),
@@ -67,6 +67,7 @@ export const parkingCampusInvitations = pgTable('parking_campus_invitations', {
   id: text('id').primaryKey(),
   campusId: text('campusId').notNull(),
   email: text('email').notNull(),
+  role: text('role', { enum: ['staff', 'director', 'student'] }).notNull().default('staff'),
   tokenHash: text('tokenHash').notNull().unique(),
   createdBy: text('createdBy').notNull(),
   expiresAt: timestamp('expiresAt', { withTimezone: true }).notNull(),
@@ -78,8 +79,8 @@ export const parkingCampusInvitations = pgTable('parking_campus_invitations', {
 export const parkingConfig = pgTable('parking_config', {
   userId: text('userId').primaryKey(),
   campusId: text('campusId').notNull().unique(),
-  carCapacity: integer('carCapacity').notNull().default(0),
-  motoCapacity: integer('motoCapacity').notNull().default(0),
+  carCapacity: integer('carCapacity').notNull().default(100),
+  motoCapacity: integer('motoCapacity').notNull().default(150),
   updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
 })
 

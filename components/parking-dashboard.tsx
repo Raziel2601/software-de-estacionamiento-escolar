@@ -23,10 +23,10 @@ type Props = {
   name: string
   email: string
   campusName: string
-  role: 'admin' | 'staff'
+  role: 'admin' | 'staff' | 'director' | 'student'
   campusManagement: {
     members: { userId: string; name: string; email: string; role: string }[]
-    invitations: { id: string; email: string; expiresAt: string }[]
+    invitations: { id: string; email: string; role: 'staff' | 'director' | 'student'; expiresAt: string }[]
   } | null
 }
 type Section = 'resumen' | 'movimientos' | 'ajustes' | 'personal'
@@ -93,9 +93,9 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
   }
 
   const navItems: { id: Section; label: string; icon: typeof LayoutDashboard }[] = [
-    { id: 'resumen', label: 'Resumen', icon: LayoutDashboard },
-    { id: 'movimientos', label: 'Movimientos', icon: ArrowLeftRight },
-    { id: 'ajustes', label: 'Configurar cupos', icon: SlidersHorizontal },
+    { id: 'resumen', label: role === 'student' ? 'Disponibilidad' : 'Resumen', icon: LayoutDashboard },
+    ...(role !== 'student' ? [{ id: 'movimientos' as const, label: 'Movimientos', icon: ArrowLeftRight }] : []),
+    ...(role === 'admin' ? [{ id: 'ajustes' as const, label: 'Configurar cupos', icon: SlidersHorizontal }] : []),
     ...(role === 'admin' ? [{ id: 'personal' as const, label: 'Personal', icon: ShieldCheck }] : []),
   ]
 
@@ -125,8 +125,8 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
         </header>
         <div className="page-content">
           <div className="page-heading">
-            <div><p className="eyebrow">PANEL DE CONTROL <span>•</span> {today}</p><h1>{section === 'resumen' ? 'Estacionamiento' : section === 'movimientos' ? 'Registro de movimientos' : section === 'ajustes' ? 'Configurar capacidad' : 'Personal del campus'}</h1><p className="page-subtitle">{section === 'resumen' ? 'Consulta la ocupación y administra cada acceso.' : section === 'movimientos' ? 'Entradas y salidas registradas en la jornada.' : section === 'ajustes' ? 'Define el número de espacios disponibles por vehículo.' : 'Administra quién puede operar el estacionamiento compartido.'}</p></div>
-            <div className="heading-actions"><div className="system-chip"><ShieldCheck /><span>Acceso seguro</span></div><Button onClick={() => { setSection('resumen'); document.getElementById('entry-plate')?.focus() }} className="primary-action"><Plus data-icon="inline-start" /> Registrar entrada</Button></div>
+            <div><p className="eyebrow">PANEL DE CONTROL <span>•</span> {today}</p><h1>{section === 'resumen' ? 'Estacionamiento' : section === 'movimientos' ? 'Registro de movimientos' : section === 'ajustes' ? 'Configurar capacidad' : 'Personal del campus'}</h1><p className="page-subtitle">{role === 'student' ? 'Consulta en tiempo real los espacios disponibles en tu campus.' : section === 'resumen' ? 'Consulta la ocupación y administra cada acceso.' : section === 'movimientos' ? 'Entradas y salidas registradas en la jornada.' : section === 'ajustes' ? 'Define el número de espacios disponibles por vehículo.' : 'Administra quién puede operar el estacionamiento compartido.'}</p></div>
+            <div className="heading-actions"><div className="system-chip"><ShieldCheck /><span>{role === 'student' ? 'Solo consulta' : 'Acceso seguro'}</span></div>{role !== 'student' && <Button onClick={() => { setSection('resumen'); document.getElementById('entry-plate')?.focus() }} className="primary-action"><Plus data-icon="inline-start" /> Registrar entrada</Button>}</div>
           </div>
 
           {needsCapacitySetup && <div className="full-alert" role="status"><CircleAlert /><div><strong>Configura la capacidad real</strong><span>Define los espacios disponibles de autos y motocicletas para empezar.</span></div><button className="alert-tag alert-action" type="button" onClick={() => setSection('ajustes')}>CONFIGURAR AHORA</button></div>}
@@ -145,7 +145,7 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
               <VehicleMetric type="moto" occupied={snapshot.occupancy.moto} capacity={snapshot.capacities.moto} available={available.moto} />
             </section>
 
-            <section className="content-grid">
+            {role === 'student' ? <div className="student-access-note" role="note"><ShieldCheck /><span>Tu acceso permite consultar la disponibilidad del campus. El registro y la bitácora de vehículos están reservados para el personal autorizado.</span></div> : <section className="content-grid">
               <article className="panel entry-panel" id="registro">
                 <div className="panel-header"><div><span className="section-kicker">ACCESO</span><h2>Registrar entrada</h2></div><span className="panel-icon"><DoorOpen /></span></div>
                 <p className="panel-description">Agrega el vehículo al estacionamiento para actualizar los espacios disponibles.</p>
@@ -169,12 +169,12 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
                 </div>}
                 {activeVehicles.length > 7 && <button className="view-all" onClick={() => setSection('movimientos')}>Ver todos los movimientos<ArrowRight /></button>}
               </article>
-            </section>
+            </section>}
 
-            <section className="activity-panel panel">
+            {role !== 'student' && <section className="activity-panel panel">
               <div className="panel-header"><div><span className="section-kicker">BITÁCORA</span><h2>Actividad reciente</h2></div><button className="text-action" onClick={() => setSection('movimientos')}>Ver registro completo<ArrowRight /></button></div>
               <ActivityTable vehicles={snapshot.recent.slice(0, 5)} />
-            </section>
+            </section>}
           </>}
 
           {section === 'movimientos' && <section className="panel full-panel"><div className="panel-header"><div><span className="section-kicker">BITÁCORA DEL ESTACIONAMIENTO</span><h2>Últimos movimientos</h2></div><span className="live-count">{snapshot.recent.length} <span>registros</span></span></div><ActivityTable vehicles={snapshot.recent} /></section>}

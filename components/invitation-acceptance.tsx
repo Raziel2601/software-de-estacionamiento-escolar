@@ -7,9 +7,12 @@ import { authClient } from '@/lib/auth-client'
 import { Button } from '@/components/ui/button'
 import { ArrowRight, LockKeyhole, Mail, ParkingSquare, UserRound } from 'lucide-react'
 
-type Props = { token: string; email: string; campusName: string; currentEmail?: string }
+type InviteRole = 'staff' | 'director' | 'student'
+type Props = { token: string; email: string; campusName: string; role: InviteRole; currentEmail?: string }
 
-export function InvitationAcceptance({ token, email, campusName, currentEmail }: Props) {
+const roleLabels: Record<InviteRole, string> = { staff: 'personal operativo', director: 'directivo', student: 'alumno' }
+
+export function InvitationAcceptance({ token, email, campusName, role, currentEmail }: Props) {
   const router = useRouter()
   const [mode, setMode] = useState<'sign-in' | 'sign-up'>(currentEmail ? 'sign-in' : 'sign-up')
   const [error, setError] = useState('')
@@ -59,7 +62,7 @@ export function InvitationAcceptance({ token, email, campusName, currentEmail }:
       <section className="invite-card" aria-labelledby="invite-heading">
         <div className="auth-brand"><span className="brand-mark"><ParkingSquare /></span><span>Campus<span className="brand-light">Park</span></span></div>
         <div className="invite-intro"><span className="panel-icon"><Mail /></span><p className="eyebrow">INVITACIÓN AL CAMPUS</p><h1 id="invite-heading">Únete a {campusName}</h1><p>El administrador te invita a compartir el control del estacionamiento.</p></div>
-        <div className="invite-email"><span>CORREO INVITADO</span><strong>{email}</strong></div>
+        <div className="invite-email"><span>ACCESO ASIGNADO</span><strong>{roleLabels[role]}</strong><span>CORREO INVITADO</span><strong>{email}</strong></div>
         {currentEmail && currentEmail.toLowerCase() === email.toLowerCase() ? <div className="invite-auth-state"><p>Has iniciado sesión como <strong>{currentEmail}</strong>.</p><Button onClick={acceptAsCurrentUser} disabled={pending} className="auth-submit">{pending ? 'Uniendo al campus…' : 'Aceptar invitación'}<ArrowRight data-icon="inline-end" /></Button>{error && <p className="form-error" role="alert">{error}</p>}</div> : currentEmail ? <div className="invite-auth-state"><p>La sesión actual es de <strong>{currentEmail}</strong>. Usa la cuenta invitada para continuar.</p><Button variant="outline" onClick={switchAccount}>Cambiar de cuenta</Button></div> : <>
           <div className="invite-mode"><button type="button" className={mode === 'sign-up' ? 'invite-mode-active' : ''} onClick={() => { setMode('sign-up'); setError('') }}>Crear cuenta</button><button type="button" className={mode === 'sign-in' ? 'invite-mode-active' : ''} onClick={() => { setMode('sign-in'); setError('') }}>Ya tengo cuenta</button></div>
           <form className="auth-form" onSubmit={submit}>

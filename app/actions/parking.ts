@@ -16,11 +16,12 @@ async function ensureCampusConfig(userId: string, campusId: string) {
     .where(eq(parkingConfig.campusId, campusId))
     .limit(1)
   if (existing) return
-  await db.insert(parkingConfig).values({ userId, campusId }).onConflictDoNothing()
+  await db.insert(parkingConfig).values({ userId, campusId, carCapacity: 100, motoCapacity: 150 }).onConflictDoNothing()
 }
 
 export async function registerEntry(input: { plate: string; vehicleType: 'auto' | 'moto' }) {
   const context = await getCampusContext()
+  if (context.role === 'student') return { ok: false, error: 'Tu cuenta solo tiene permiso para consultar disponibilidad.' }
   if (!input || typeof input.plate !== 'string' || (input.vehicleType !== 'auto' && input.vehicleType !== 'moto')) {
     return { ok: false, error: 'Completa los datos del vehículo correctamente.' }
   }
@@ -31,7 +32,7 @@ export async function registerEntry(input: { plate: string; vehicleType: 'auto' 
 
   try {
     await db.transaction(async (tx) => {
-      await tx.insert(parkingConfig).values({ userId: context.userId, campusId: context.campusId }).onConflictDoNothing()
+      await tx.insert(parkingConfig).values({ userId: context.userId, campusId: context.campusId, carCapacity: 100, motoCapacity: 150 }).onConflictDoNothing()
       const [settings] = await tx.select().from(parkingConfig)
         .where(eq(parkingConfig.campusId, context.campusId))
         .for('update')
@@ -71,6 +72,7 @@ export async function registerEntry(input: { plate: string; vehicleType: 'auto' 
 
 export async function registerExit(vehicleId: string) {
   const context = await getCampusContext()
+  if (context.role === 'student') return { ok: false, error: 'Tu cuenta solo tiene permiso para consultar disponibilidad.' }
   if (typeof vehicleId !== 'string' || vehicleId.length > 36) {
     return { ok: false, error: 'El vehículo indicado no es válido.' }
   }
@@ -89,6 +91,7 @@ export async function registerExit(vehicleId: string) {
 
 export async function updateCapacity(input: { vehicleType: 'auto' | 'moto'; capacity: number }) {
   const context = await getCampusContext()
+  if (context.role !== 'admin') return { ok: false, error: 'Solo administración puede cambiar los cupos.' }
   if (!input || (input.vehicleType !== 'auto' && input.vehicleType !== 'moto')) {
     return { ok: false, error: 'Selecciona un tipo de vehículo válido.' }
   }
@@ -97,7 +100,7 @@ export async function updateCapacity(input: { vehicleType: 'auto' | 'moto'; capa
   }
 
   const result = await db.transaction(async (tx) => {
-    await tx.insert(parkingConfig).values({ userId: context.userId, campusId: context.campusId }).onConflictDoNothing()
+    await tx.insert(parkingConfig).values({ userId: context.userId, campusId: context.campusId, carCapacity: 100, motoCapacity: 150 }).onConflictDoNothing()
     const [settings] = await tx.select().from(parkingConfig)
       .where(eq(parkingConfig.campusId, context.campusId))
       .for('update')
@@ -124,12 +127,15 @@ export async function updateCapacity(input: { vehicleType: 'auto' | 'moto'; capa
 export async function getParkingSnapshot() {
   const context = await getCampusContext()
   await ensureCampusConfig(context.userId, context.campusId)
-  const [settingsRows, recent] = await Promise.all([
-    db.select().from(parkingConfig).where(eq(parkingConfig.campusId, context.campusId)).limit(1),
-    db.select().from(parkingVehicles)
+  const recentQuery = context.role === 'student'
+    ? Promise.resolve([])
+    : db.select().from(parkingVehicles)
       .where(eq(parkingVehicles.campusId, context.campusId))
       .orderBy(desc(parkingVehicles.enteredAt))
-      .limit(50),
+      .limit(50)
+  const [settingsRows, recent] = await Promise.all([
+    db.select().from(parkingConfig).where(eq(parkingConfig.campusId, context.campusId)).limit(1),
+    recentQuery,
   ])
   const settings = settingsRows[0]
   if (!settings) throw new Error('No se pudo cargar la configuración del estacionamiento.')
