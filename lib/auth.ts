@@ -10,6 +10,14 @@ export const auth = betterAuth({
       : process.env.VERCEL_URL
         ? `https://${process.env.VERCEL_URL}`
         : process.env.V0_RUNTIME_URL),
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        defaultValue: "user",
+      },
+    },
+  },
   emailAndPassword: { enabled: true, autoSignIn: true },
   trustedOrigins: [
     ...(process.env.NODE_ENV === 'development'
