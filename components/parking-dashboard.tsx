@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { authClient } from '@/lib/auth-client'
 import { registerEntry, registerExit, updateCapacity } from '@/app/actions/parking'
 import { CampusManagement } from '@/components/campus-management'
+import { ParkingMap } from '@/components/parking-map'
 import { Button } from '@/components/ui/button'
 import {
   ArrowLeftRight, ArrowRight, ArrowUpRight, Bike, Check, CircleAlert, Clock3,
@@ -12,10 +13,12 @@ import {
   Plus, ShieldCheck, SlidersHorizontal, CarFront,
 } from 'lucide-react'
 
+type OccupantType = 'student' | 'teacher' | 'staff' | 'visitor' | 'other'
 type Snapshot = {
   capacities: { auto: number; moto: number }
   occupancy: { auto: number; moto: number }
-  recent: { id: string; plate: string; vehicleType: string; enteredAt: string; exitedAt: string | null }[]
+  activeParking: { id: string; plate: string | null; vehicleType: 'auto' | 'moto'; spotNumber: number | null; assignedTo: string | null; occupantType: OccupantType; enteredAt: string }[]
+  recent: { id: string; plate: string; vehicleType: string; enteredAt: string; exitedAt: string | null; assignedTo: string | null; occupantType: OccupantType; spotNumber: number | null }[]
 }
 
 type Props = {
@@ -39,6 +42,8 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
   const [section, setSection] = useState<Section>('resumen')
   const [vehicleType, setVehicleType] = useState<'auto' | 'moto'>('auto')
   const [plate, setPlate] = useState('')
+  const [assignedTo, setAssignedTo] = useState('')
+  const [occupantType, setOccupantType] = useState<Exclude<OccupantType, 'other'>>('student')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
@@ -53,7 +58,7 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
   const totalAvailable = Math.max(totalCapacity - totalOccupied, 0)
   const isFull = totalAvailable === 0 && totalCapacity > 0
   const needsCapacitySetup = snapshot.capacities.auto === 0 || snapshot.capacities.moto === 0
-  const activeVehicles = snapshot.recent.filter((vehicle) => !vehicle.exitedAt)
+  const activeVehicles = snapshot.activeParking
   const today = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
 
   function submitEntry(event: React.FormEvent<HTMLFormElement>) {
@@ -61,13 +66,14 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
     setError('')
     setNotice('')
     startTransition(async () => {
-      const result = await registerEntry({ plate, vehicleType })
+      const result = await registerEntry({ plate, vehicleType, assignedTo, occupantType })
       if (!result.ok) {
         setError(result.error ?? 'No se pudo registrar el vehículo.')
         return
       }
-      setNotice(`Entrada registrada: ${plate.trim().toUpperCase()}`)
+      setNotice(`Entrada registrada: ${plate.trim().toUpperCase()} · Cajón ${result.spotNumber}`)
       setPlate('')
+      setAssignedTo('')
       router.refresh()
     })
   }
@@ -145,6 +151,8 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
               <VehicleMetric type="moto" occupied={snapshot.occupancy.moto} capacity={snapshot.capacities.moto} available={available.moto} />
             </section>
 
+            <ParkingMap capacities={snapshot.capacities} activeParking={snapshot.activeParking} canViewOccupants={role !== 'student'} />
+
             {role === 'student' ? <div className="student-access-note" role="note"><ShieldCheck /><span>Tu acceso permite consultar la disponibilidad del campus. El registro y la bitácora de vehículos están reservados para el personal autorizado.</span></div> : <section className="content-grid">
               <article className="panel entry-panel" id="registro">
                 <div className="panel-header"><div><span className="section-kicker">ACCESO</span><h2>Registrar entrada</h2></div><span className="panel-icon"><DoorOpen /></span></div>
@@ -155,6 +163,8 @@ export function ParkingDashboard({ snapshot, name, email, campusName, role, camp
                     <button type="button" aria-pressed={vehicleType === 'moto'} className={`vehicle-option ${vehicleType === 'moto' ? 'vehicle-option-active' : ''}`} onClick={() => setVehicleType('moto')}><Bike /><span>Motocicleta</span></button>
                   </div></fieldset>
                   <label className="plate-field" htmlFor="entry-plate"><span>Placa del vehículo</span><input id="entry-plate" value={plate} onChange={(event) => setPlate(event.target.value.toUpperCase())} placeholder="Ej. ABC-1234" maxLength={10} autoComplete="off" required /><small>La placa se guarda en mayúsculas.</small></label>
+                  <label className="plate-field" htmlFor="entry-assigned-to"><span>Persona asignada</span><input id="entry-assigned-to" value={assignedTo} onChange={(event) => setAssignedTo(event.target.value)} placeholder="Nombre completo" minLength={2} maxLength={100} autoComplete="name" required /></label>
+                  <label className="plate-field" htmlFor="entry-occupant-type"><span>Tipo de persona</span><select id="entry-occupant-type" value={occupantType} onChange={(event) => setOccupantType(event.target.value as Exclude<OccupantType, 'other'>)} required><option value="student">Estudiante</option><option value="teacher">Docente</option><option value="staff">Personal administrativo</option><option value="visitor">Visitante</option></select></label>
                   {error && <p className="form-error" role="alert">{error}</p>}
                   {notice && <p className="form-success" role="status"><Check />{notice}</p>}
                   <Button type="submit" size="lg" disabled={pending || available[vehicleType] === 0} className="submit-entry">{pending ? 'Registrando…' : available[vehicleType] === 0 ? 'Sin espacios disponibles' : 'Confirmar entrada'}<ArrowRight data-icon="inline-end" /></Button>

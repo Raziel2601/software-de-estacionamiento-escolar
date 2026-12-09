@@ -90,6 +90,9 @@ export const parkingVehicles = pgTable('parking_vehicles', {
   campusId: text('campusId').notNull(),
   plate: text('plate').notNull(),
   vehicleType: text('vehicleType', { enum: ['auto', 'moto'] }).notNull(),
+  spotNumber: integer('spotNumber'),
+  assignedTo: text('assignedTo'),
+  occupantType: text('occupantType', { enum: ['student', 'teacher', 'staff', 'visitor', 'other'] as const }).notNull().default('other'),
   enteredAt: timestamp('enteredAt', { withTimezone: true }).notNull().defaultNow(),
   exitedAt: timestamp('exitedAt', { withTimezone: true }),
 })
