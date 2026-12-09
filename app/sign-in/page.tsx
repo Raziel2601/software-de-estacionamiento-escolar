@@ -12,5 +12,5 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     canCreateFirstCampus(),
   ])
   if (session?.user && params.invite !== 'required' && params.setup !== 'admin') redirect('/')
-  return <SignInForm canCreateCampus={canCreateCampus} invitationRequired={params.invite === 'required'} initialAdminEmail={canCreateCampus ? INITIAL_ADMIN_EMAIL : undefined} setupRequired={params.setup === 'admin'} sessionPresent={Boolean(session?.user)} />
+  return <SignInForm invitationRequired={params.invite === 'required'} initialAdminEmail={canCreateCampus ? INITIAL_ADMIN_EMAIL : undefined} setupRequired={params.setup === 'admin'} sessionPresent={Boolean(session?.user)} />
 }
