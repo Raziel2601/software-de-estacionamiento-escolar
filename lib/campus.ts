@@ -33,7 +33,9 @@ export async function getCampusContext() {
     await tx.execute(sql`select pg_advisory_xact_lock(732041528)`)
     const [existingCampus] = await tx.select({ id: parkingCampuses.id }).from(parkingCampuses).limit(1)
     if (existingCampus) throw new Error('CAMPUS_MEMBERSHIP_REQUIRED')
-    if (session.user.email.toLowerCase() !== INITIAL_ADMIN_EMAIL || !session.user.emailVerified) throw new Error('CAMPUS_ADMIN_BOOTSTRAP_REQUIRED')
+if (session.user.email.toLowerCase() !== INITIAL_ADMIN_EMAIL) {
+  throw new Error('CAMPUS_ADMIN_BOOTSTRAP_REQUIRED')
+}
 
     const id = `campus_${crypto.randomUUID()}`
     const name = session.user.name.trim() || 'Campus escolar'
