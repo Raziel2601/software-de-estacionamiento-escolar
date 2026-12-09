@@ -68,7 +68,7 @@ export function InvitationAcceptance({ token, email, campusName, role, currentEm
           <form className="auth-form" onSubmit={submit}>
             {mode === 'sign-up' && <label className="form-field"><span>Nombre completo</span><div className="input-wrap"><UserRound /><input name="name" autoComplete="name" placeholder="Nombre del personal" required minLength={2} /></div></label>}
             <label className="form-field"><span>Correo electrónico</span><div className="input-wrap"><Mail /><input value={email} readOnly aria-readonly="true" /></div></label>
-            <label className="form-field"><span>Contraseña</span><div className="input-wrap"><LockKeyhole /><input name="password" type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} placeholder="Al menos 8 caracteres" required minLength={8} /></div></label>
+            <label className="form-field"><span>Contraseña</span><div className="input-wrap"><LockKeyhole /><input name="password" type="password" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} placeholder={mode === 'sign-in' ? 'Ingresa tu contraseña' : 'Mínimo 8 caracteres'} required minLength={mode === 'sign-up' ? 8 : undefined} onInvalid={(event) => { if (mode === 'sign-up') event.currentTarget.setCustomValidity('La contraseña debe tener al menos 8 caracteres.') }} onInput={(event) => event.currentTarget.setCustomValidity('')} /></div></label>
             {error && <p className="form-error" role="alert">{error}</p>}
             <Button type="submit" disabled={pending} className="auth-submit">{pending ? 'Validando…' : mode === 'sign-up' ? 'Crear cuenta y unirme' : 'Iniciar sesión y unirme'}<ArrowRight data-icon="inline-end" /></Button>
           </form>
